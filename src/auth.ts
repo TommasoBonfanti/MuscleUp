@@ -6,8 +6,10 @@ import { exerciseId } from './db'
 // Supabase URL + publishable ("anon") key. These are designed to be public: Row Level
 // Security on the database is what protects the data. They come from .env.local (dev)
 // or GitHub repository variables (deploy). NEVER put the service_role key here.
-const URL = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+// Accepts the full URL or just the project id ("abcd1234" → https://abcd1234.supabase.co).
+const rawUrl = ((import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '').trim()
+const URL = rawUrl && (/^https?:\/\//.test(rawUrl) ? rawUrl.replace(/\/+$/, '') : `https://${rawUrl}.supabase.co`)
+const KEY = ((import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '').trim()
 
 export const cloudEnabled = !!(URL && KEY)
 
