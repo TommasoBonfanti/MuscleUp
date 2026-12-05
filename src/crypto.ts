@@ -22,10 +22,13 @@ const toB64 = (b: Uint8Array) => {
 }
 const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
-/** Supabase needs an email; we derive a private placeholder from the username (no email is ever sent). */
+/**
+ * Supabase needs an email; we derive a private placeholder from the username. The ".invalid"
+ * top-level domain is reserved (RFC 2606) and can never receive mail, so no email can ever reach anyone.
+ */
 export async function emailForUsername(username: string) {
   const h = hex(await crypto.subtle.digest('SHA-256', enc.encode(`muscleup-user:${normalizeUsername(username)}`)))
-  return `u-${h.slice(0, 32)}@example.com`
+  return `u-${h.slice(0, 32)}@muscleup.invalid`
 }
 
 export async function deriveKeys(username: string, password: string) {

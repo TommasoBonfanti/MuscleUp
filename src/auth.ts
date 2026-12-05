@@ -60,8 +60,12 @@ function check(username: string, password: string, creating: boolean) {
   return u
 }
 
-function friendly(e: { message?: string; status?: number }): AuthError {
+function friendly(e: { message?: string; status?: number; code?: string }): AuthError {
+  console.warn('auth error', e.code, e.message)
   const m = e.message ?? ''
+  // Supabase only sends emails when "Confirm email" is on; we never want emails sent.
+  if (e.code === 'over_email_send_rate_limit' || /email rate limit/i.test(m))
+    return new AuthError('Server setup issue: "Confirm email" must be turned off in Supabase.')
   if (/invalid login credentials/i.test(m)) return new AuthError('Wrong username or password.')
   if (/already registered|already exists/i.test(m)) return new AuthError('That username is taken. Pick another one.')
   if (e.status === 429 || /rate limit/i.test(m)) return new AuthError('Too many attempts. Wait a minute and try again.')
