@@ -48,36 +48,57 @@ export function parseDate(s: string): string | undefined {
   return new Date(+y, +mo - 1, +d, +h, +mi, +(se ?? 0)).toISOString()
 }
 
+// Set-type letters in Strong's "Set Order" column, per app language.
+const SET_LETTERS: Record<string, SetType> = {
+  W: 'warmup', D: 'drop', F: 'failure', // English
+  R: 'warmup', S: 'drop', I: 'failure', // Italian: Riscaldamento, Scalare, Insuccesso
+}
+
 function setType(order: string): SetType | null {
   const o = order.trim().toUpperCase()
   if (o === '' || /^\d+$/.test(o)) return 'normal'
-  if (o === 'W') return 'warmup'
-  if (o === 'D') return 'drop'
-  if (o === 'F') return 'failure'
-  return null // e.g. "Rest Timer" rows → skip
+  if (SET_LETTERS[o]) return SET_LETTERS[o]
+  if (o.length <= 2) return 'normal' // unknown letter from another language: keep the set
+  return null // "Rest Timer" / "Timer del riposo" rows → skip
+}
+
+// Column names in the languages we've seen. Strong's column order is fixed, so other
+// languages fall back to position (see FIXED_ORDER).
+const ALIASES: Record<string, string[]> = {
+  date: ['date', 'data'],
+  workout: ['workout name', "nome dell'allenamento"],
+  duration: ['duration', 'durata'],
+  exercise: ['exercise name', "nome dell'esercizio"],
+  order: ['set order', 'ordine della serie'],
+  weight: ['weight', 'peso'],
+  reps: ['reps', 'rip.', 'ripetizioni'],
+  distance: ['distance', 'distanza'],
+  seconds: ['seconds', 'secondi'],
+  notes: ['notes', 'note'],
+  wNotes: ['workout notes', "note dell'allenamento"],
+  rpe: ['rpe'],
+  wUnit: ['weight unit', 'unità di peso'],
+  dUnit: ['distance unit', 'unità di distanza'],
+}
+const FIXED_ORDER = ['date', 'workout', 'duration', 'exercise', 'order', 'weight', 'reps', 'distance', 'seconds', 'notes', 'wNotes', 'rpe']
+
+function findColumns(rawHeader: string[], firstRow: string[] | undefined) {
+  const header = rawHeader.map((h) => h.trim().toLowerCase().replace(/[’`]/g, "'"))
+  const c = Object.fromEntries(Object.entries(ALIASES).map(([k, names]) => [k, header.findIndex((h) => names.includes(h))])) as Record<
+    keyof typeof ALIASES,
+    number
+  >
+  // Unknown language: if it has Strong's shape (12+ columns, a date first), use positions.
+  if ((c.date < 0 || c.exercise < 0) && header.length >= 12 && firstRow && parseDate(firstRow[0] ?? '')) {
+    FIXED_ORDER.forEach((k, i) => (c[k] = i))
+  }
+  return c
 }
 
 export function parseStrongCsv(text: string): { workouts: ParsedWorkout[]; skipped: number } {
   const rows = parseCsv(text)
   if (rows.length < 2) throw new Error('The file is empty.')
-  const header = rows[0].map((h) => h.trim().toLowerCase())
-  const col = (name: string) => header.indexOf(name)
-  const c = {
-    date: col('date'),
-    workout: col('workout name'),
-    duration: col('duration'),
-    exercise: col('exercise name'),
-    order: col('set order'),
-    weight: col('weight'),
-    reps: col('reps'),
-    distance: col('distance'),
-    seconds: col('seconds'),
-    notes: col('notes'),
-    wNotes: col('workout notes'),
-    rpe: col('rpe'),
-    wUnit: col('weight unit'),
-    dUnit: col('distance unit'),
-  }
+  const c = findColumns(rows[0], rows[1])
   if (c.date < 0 || c.exercise < 0) {
     throw new Error("This doesn't look like a Strong export (missing Date or Exercise Name column).")
   }

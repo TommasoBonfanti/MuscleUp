@@ -1,14 +1,42 @@
 import { useState } from 'react'
+import { BodyMap } from './BodyMap'
 import { db, getOrCreateExercise } from './db'
+import { GROUPS, MUSCLE_LABEL, demoSearchUrl, exerciseInfo, type Group } from './exerciseInfo'
 import { e1rm, exerciseHistory, fmtNum, fmtSet, type ExercisePoint } from './stats'
 import type { Exercise } from './types'
 import { Sheet, fmtDate, useLive } from './ui'
 
-export function ExercisesTab() {
+/** Search + muscle-group chips; shared by the Exercises tab and the exercise picker. */
+export function useExerciseFilter() {
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState<Exercise>()
+  const [group, setGroup] = useState<Group | 'All'>('All')
   const all = useLive(() => db.exercises.orderBy('name').toArray()) ?? []
-  const shown = all.filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const present = new Set(all.map((e) => exerciseInfo(e.name).group))
+  const shown = all.filter(
+    (e) => e.name.toLowerCase().includes(q.trim().toLowerCase()) && (group === 'All' || exerciseInfo(e.name).group === group)
+  )
+  const controls = (
+    <>
+      <input className="field" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="chips">
+        {(['All', ...GROUPS.filter((g) => present.has(g))] as const).map((g) => (
+          <button key={g} className={`chip${group === g ? ' on' : ''}`} onClick={() => setGroup(g)}>{g}</button>
+        ))}
+      </div>
+    </>
+  )
+  return { q, shown, all, controls }
+}
+
+export const muscleLine = (name: string) => {
+  const i = exerciseInfo(name)
+  if (!i.primary.length || i.group === 'Cardio' || i.group === 'Mobility') return i.group
+  return i.primary.map((m) => MUSCLE_LABEL[m]).join(', ')
+}
+
+export function ExercisesTab() {
+  const [open, setOpen] = useState<Exercise>()
+  const { shown, controls } = useExerciseFilter()
 
   return (
     <div className="screen">
@@ -24,14 +52,15 @@ export function ExercisesTab() {
           New
         </button>
       </div>
-      <input className="field" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div style={{ marginTop: 12 }}>
+      {controls}
+      <div>
         {shown.map((e) => (
           <button key={e.id} className="list-item" onClick={() => setOpen(e)}>
             <div style={{ fontWeight: 600 }}>{e.name}</div>
-            {e.category && <div className="mut small">{e.category}</div>}
+            <div className="mut small">{muscleLine(e.name)}</div>
           </button>
         ))}
+        {shown.length === 0 && <div className="mut small">No exercises match.</div>}
       </div>
       {open && <ExerciseDetail ex={open} onClose={() => setOpen(undefined)} />}
     </div>
@@ -41,10 +70,43 @@ export function ExercisesTab() {
 type Metric = 'best1rm' | 'bestWeight' | 'volume'
 const METRICS: [Metric, string][] = [['best1rm', 'Est. 1RM'], ['bestWeight', 'Heaviest'], ['volume', 'Volume']]
 
+function About({ name }: { name: string }) {
+  const info = exerciseInfo(name)
+  return (
+    <>
+      {info.primary.length > 0 && (
+        <div className="card" style={{ paddingBottom: 6 }}>
+          <BodyMap primary={info.primary} secondary={info.secondary} />
+          <div className="row" style={{ gap: 14, justifyContent: 'center', margin: '6px 0 4px', flexWrap: 'wrap' }}>
+            <span className="small"><span className="swatch" style={{ background: 'var(--acc)' }} />{info.primary.map((m) => MUSCLE_LABEL[m]).join(', ')}</span>
+            {info.secondary.length > 0 && (
+              <span className="small mut"><span className="swatch" style={{ background: 'var(--acc-soft)' }} />{info.secondary.map((m) => MUSCLE_LABEL[m]).join(', ')}</span>
+            )}
+          </div>
+        </div>
+      )}
+      {info.steps.length > 0 ? (
+        <>
+          <div className="h2">How to do it</div>
+          <ol className="steps">{info.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+          <div className="h2">Tips</div>
+          <ul className="tips">{info.tips.map((s) => <li key={s}>{s}</li>)}</ul>
+        </>
+      ) : (
+        <div className="mut small" style={{ margin: '8px 0' }}>No instructions for this exercise yet.</div>
+      )}
+      <a className="btn btn-soft" style={{ marginTop: 14, textDecoration: 'none' }} href={demoSearchUrl(name)} target="_blank" rel="noopener noreferrer">
+        ▶ Watch a demo (YouTube)
+      </a>
+    </>
+  )
+}
+
 function ExerciseDetail(props: { ex: Exercise; onClose: () => void }) {
   const [metric, setMetric] = useState<Metric>('best1rm')
   const workouts = useLive(() => db.workouts.toArray()) ?? []
   const pts = exerciseHistory(workouts, props.ex.id)
+  const [view, setView] = useState<'about' | 'progress'>()
 
   const sessions = workouts
     .filter((w) => w.exercises.some((e) => e.exerciseId === props.ex.id))
@@ -56,6 +118,9 @@ function ExerciseDetail(props: { ex: Exercise; onClose: () => void }) {
   const mostReps = Math.max(0, ...allSets.map((s) => s.reps ?? 0))
   const bestVol = Math.max(0, ...pts.map((p) => p.volume))
 
+  // Open on Progress when there's history, otherwise on About.
+  const tab = view ?? (pts.length ? 'progress' : 'about')
+
   async function del() {
     if (sessions.length) return alert(`Used in ${sessions.length} workout(s); it can't be deleted.`)
     if (confirm(`Delete “${props.ex.name}”?`)) {
@@ -66,7 +131,13 @@ function ExerciseDetail(props: { ex: Exercise; onClose: () => void }) {
 
   return (
     <Sheet title={props.ex.name} left={<button className="link" onClick={props.onClose}>Close</button>}>
-      {pts.length === 0 ? (
+      <div className="seg" style={{ marginBottom: 14 }}>
+        <button className={tab === 'about' ? 'on' : ''} onClick={() => setView('about')}>About</button>
+        <button className={tab === 'progress' ? 'on' : ''} onClick={() => setView('progress')}>Progress</button>
+      </div>
+      {tab === 'about' ? (
+        <About name={props.ex.name} />
+      ) : pts.length === 0 ? (
         <div className="mut">No completed sets yet.</div>
       ) : (
         <>
@@ -113,7 +184,10 @@ function ExerciseDetail(props: { ex: Exercise; onClose: () => void }) {
   )
 }
 
-function Chart({ pts, metric }: { pts: ExercisePoint[]; metric: Metric }) {
+function Chart({ pts: all, metric }: { pts: ExercisePoint[]; metric: Metric }) {
+  // Sessions without a value for this metric (e.g. only high-rep or bodyweight sets) are left out.
+  const pts = all.filter((p) => p[metric] > 0)
+  if (!pts.length) return <div className="mut small" style={{ padding: '30px 0', textAlign: 'center' }}>No data for this chart yet.</div>
   const W = 340, H = 160, P = 28
   const vals = pts.map((p) => p[metric])
   const min = Math.min(...vals), max = Math.max(...vals)

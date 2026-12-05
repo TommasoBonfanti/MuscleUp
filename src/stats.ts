@@ -1,7 +1,9 @@
 import type { Workout, WorkoutSet } from './types'
 
-/** Estimated one-rep max (Epley). */
-export const e1rm = (w = 0, r = 0) => (r <= 0 || w <= 0 ? 0 : r === 1 ? w : w * (1 + r / 30))
+/** Estimated one-rep max (Epley). Only from sets of ≤ 12 reps: beyond that the estimate is meaningless. */
+export const MAX_E1RM_REPS = 12
+export const e1rm = (w = 0, r = 0) =>
+  r <= 0 || w <= 0 || r > MAX_E1RM_REPS ? 0 : r === 1 ? w : w * (1 + r / 30)
 
 export const setVolume = (s: WorkoutSet) => (s.weight ?? 0) * (s.reps ?? 0)
 
