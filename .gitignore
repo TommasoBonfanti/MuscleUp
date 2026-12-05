@@ -1,0 +1,7 @@
+node_modules
+dist
+# Never commit your personal training data or keys
+*.csv
+*backup*.json
+.env*
+.claude/settings.local.json
