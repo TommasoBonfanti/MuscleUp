@@ -19,4 +19,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 navigator.storage?.persist?.()
 
 // Handy for debugging in the browser console during development only.
-if (import.meta.env.DEV) (window as unknown as { db: typeof db }).db = db
+if (import.meta.env.DEV) Object.defineProperty(window, 'db', { get: () => db })

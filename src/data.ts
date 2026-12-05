@@ -1,3 +1,4 @@
+import Dexie from 'dexie'
 import { db, getOrCreateExercise } from './db'
 import { parseStrongCsv } from './strongImport'
 import type { Exercise, Routine, Workout } from './types'
@@ -26,7 +27,7 @@ export async function importStrong(text: string) {
 }
 
 interface Backup {
-  app: 'lift'
+  app: 'lift' | 'muscleup'
   version: 1
   exportedAt: string
   workouts: Workout[]
@@ -36,7 +37,7 @@ interface Backup {
 
 export async function exportBackup(): Promise<string> {
   const backup: Backup = {
-    app: 'lift',
+    app: 'muscleup',
     version: 1,
     exportedAt: new Date().toISOString(),
     workouts: await db.workouts.toArray(),
@@ -47,28 +48,51 @@ export async function exportBackup(): Promise<string> {
 }
 
 /** Merges a backup into the local data (existing items with the same id are overwritten). */
+/** Copies workouts/routines into the current user's data, matching exercises by name. */
+async function mergeData(exercises: Exercise[], workouts: Workout[], routines: Routine[]) {
+  // Only exercises that are actually used come along (no near-duplicates of the library).
+  const used = new Set([...workouts, ...routines].flatMap((x) => x.exercises.map((e) => e.exerciseId)))
+  const idMap = new Map<string, string>()
+  for (const e of exercises) if (used.has(e.id)) idMap.set(e.id, (await getOrCreateExercise(e.name, e.category)).id)
+  const fix = (id: string) => idMap.get(id) ?? id
+  await db.workouts.bulkPut(workouts.map((w) => ({ ...w, exercises: w.exercises.map((x) => ({ ...x, exerciseId: fix(x.exerciseId) })) })))
+  await db.routines.bulkPut(routines.map((r) => ({ ...r, exercises: r.exercises.map((x) => ({ ...x, exerciseId: fix(x.exerciseId) })) })))
+}
+
 export async function restoreBackup(text: string) {
   const b = JSON.parse(text) as Backup
-  if (b?.app !== 'lift' || !Array.isArray(b.workouts)) throw new Error('Not a Lift backup file.')
-  await db.transaction('rw', db.workouts, db.exercises, db.routines, async () => {
-    // Exercise names are unique: if the name already exists locally, reuse the local id.
-    const idMap = new Map<string, string>()
-    const newExercises: Exercise[] = []
-    for (const e of b.exercises) {
-      const clash = await db.exercises.where('name').equals(e.name).first()
-      if (clash && clash.id !== e.id) idMap.set(e.id, clash.id)
-      else newExercises.push(e)
-    }
-    const fix = (id: string) => idMap.get(id) ?? id
-    await db.exercises.bulkPut(newExercises)
-    await db.workouts.bulkPut(
-      b.workouts.map((w) => ({ ...w, exercises: w.exercises.map((x) => ({ ...x, exerciseId: fix(x.exerciseId) })) }))
-    )
-    await db.routines.bulkPut(
-      (b.routines ?? []).map((r) => ({ ...r, exercises: r.exercises.map((x) => ({ ...x, exerciseId: fix(x.exerciseId) })) }))
-    )
-  })
+  if (!['lift', 'muscleup'].includes(b?.app) || !Array.isArray(b.workouts)) throw new Error('Not a MuscleUp backup file.')
+  await mergeData(b.exercises ?? [], b.workouts, b.routines ?? [])
   return { workouts: b.workouts.length }
+}
+
+// Data saved by the first version of the app (before accounts existed).
+const OLD_DB = 'lift'
+
+export async function oldDataCount(): Promise<number> {
+  if (!(await Dexie.exists(OLD_DB))) return 0
+  const old = new Dexie(OLD_DB)
+  await old.open()
+  const n = old.tables.some((t) => t.name === 'workouts') ? await old.table('workouts').count() : 0
+  old.close()
+  return n
+}
+
+/** Moves the pre-account data on this device into the signed-in account, then removes the old copy. */
+export async function adoptOldData(): Promise<number> {
+  const old = new Dexie(OLD_DB)
+  await old.open()
+  const [exercises, workouts, routines] = await Promise.all(
+    ['exercises', 'workouts', 'routines'].map((t) => (old.tables.some((x) => x.name === t) ? old.table(t).toArray() : []))
+  )
+  old.close()
+  await mergeData(exercises as Exercise[], workouts as Workout[], routines as Routine[])
+  await Dexie.delete(OLD_DB)
+  return workouts.length
+}
+
+export async function discardOldData() {
+  await Dexie.delete(OLD_DB)
 }
 
 /** Save a text file: share sheet on iPhone (→ Files / iCloud Drive), download elsewhere. */

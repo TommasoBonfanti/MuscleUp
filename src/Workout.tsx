@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { db, uid } from './db'
 import { ExercisePicker } from './ExercisePicker'
+import { RoutineEditor } from './RoutineEditor'
 import { fmtDuration, fmtNum, fmtSet, previousSets, workoutVolume } from './stats'
 import type { Routine, SetType, Workout, WorkoutSet } from './types'
 import { Icon, Sheet, toast, useLive } from './ui'
@@ -25,9 +26,10 @@ const defaultName = () => {
 /* ---------- Start tab ---------- */
 
 export function WorkoutTab(props: { active: boolean; onStart: (w: Workout) => void; onResume: () => void }) {
-  const routines = useLive(() => db.routines.toArray()) ?? []
+  const routines = (useLive(() => db.routines.toArray()) ?? []).sort((a, b) => a.name.localeCompare(b.name))
   const exercises = useLive(() => db.exercises.toArray()) ?? []
   const name = (id: string) => exercises.find((e) => e.id === id)?.name ?? '?'
+  const [editing, setEditing] = useState<Routine | 'new'>()
 
   return (
     <div className="screen">
@@ -38,20 +40,18 @@ export function WorkoutTab(props: { active: boolean; onStart: (w: Workout) => vo
         <button className="btn btn-primary" onClick={() => props.onStart(newWorkout(defaultName()))}>Start an empty workout</button>
       )}
 
-      <div className="h2">Routines</div>
+      <div className="row between">
+        <div className="h2">Routines</div>
+        <button className="link" style={{ marginTop: 14 }} onClick={() => setEditing('new')}>+ New routine</button>
+      </div>
       {routines.length === 0 && (
-        <div className="mut small">No routines yet. Open a workout in History and tap “Save as routine”.</div>
+        <div className="mut small">No routines yet. Tap “New routine”, or save one from a past workout in History.</div>
       )}
       {routines.map((r) => (
         <div key={r.id} className="card">
           <div className="row between">
             <div style={{ fontWeight: 600, fontSize: 17 }}>{r.name}</div>
-            <button
-              className="mut small"
-              onClick={() => confirm(`Delete routine “${r.name}”?`) && db.routines.delete(r.id)}
-            >
-              Delete
-            </button>
+            <button className="link small" onClick={() => setEditing(r)}>Edit</button>
           </div>
           <div className="mut small" style={{ margin: '4px 0 10px' }}>
             {r.exercises.map((e) => `${e.sets} × ${name(e.exerciseId)}`).join(', ')}
@@ -64,6 +64,7 @@ export function WorkoutTab(props: { active: boolean; onStart: (w: Workout) => vo
           </button>
         </div>
       ))}
+      {editing && <RoutineEditor routine={editing === 'new' ? undefined : editing} onClose={() => setEditing(undefined)} />}
     </div>
   )
 }

@@ -4,12 +4,23 @@ import { writeFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
 
 const BLUE = [0x2f, 0x6f, 0xeb], WHITE = [255, 255, 255]
-// White bars in the 64x64 design: [x, y, w, h]
-const bars = [[10, 22, 6, 20], [17, 18, 6, 28], [41, 18, 6, 28], [48, 22, 6, 20], [23, 30, 18, 4]]
+// White shapes in the 64x64 design (keep in sync with icon.svg)
+const chevron = [[16, 29], [32, 13], [48, 29], [42, 35], [32, 25], [22, 35]]
+const bars = [[8, 43.5, 48, 3], [12, 37, 4.5, 15], [17.5, 39.5, 3.5, 10], [43, 39.5, 3.5, 10], [47.5, 37, 4.5, 15]]
+
+function inPoly(x, y, pts) {
+  let inside = false
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
 
 function pixel(u, v) {
   // iOS rounds the corners itself, so the background is a full square.
-  return bars.some(([x, y, w, h]) => u >= x && u < x + w && v >= y && v < y + h) ? WHITE : BLUE
+  const white = inPoly(u, v, chevron) || bars.some(([x, y, w, h]) => u >= x && u < x + w && v >= y && v < y + h)
+  return white ? WHITE : BLUE
 }
 
 function png(size) {
