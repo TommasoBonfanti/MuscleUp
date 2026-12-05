@@ -50,7 +50,7 @@ export function RoutineEditor(props: { routine?: Routine; onClose: () => void })
 
         <div style={{ marginTop: 14 }}>
           {r.exercises.map((e, i) => (
-            <div key={`${e.exerciseId}-${i}`} className="block row" style={{ gap: 10, paddingBottom: 14, marginBottom: 0 }}>
+            <div key={`${e.exerciseId}-${i}`} className={`block row${e.linkNext || r.exercises[i - 1]?.linkNext ? ' ss-row' : ''}`} style={{ gap: 10, paddingBottom: 14, marginBottom: 0 }}>
               <div className="col-arrows">
                 <button aria-label="Move up" disabled={i === 0} onClick={() => edit((c) => c.exercises.splice(i - 1, 0, ...c.exercises.splice(i, 1)))}>▲</button>
                 <button
@@ -69,7 +69,14 @@ export function RoutineEditor(props: { routine?: Routine; onClose: () => void })
                   <button className="stepper" aria-label="More sets" onClick={() => edit((c) => void (c.exercises[i].sets = Math.min(20, e.sets + 1)))}>+</button>
                 </div>
               </div>
-              <button className="mut small" onClick={() => edit((c) => void c.exercises.splice(i, 1))}>Remove</button>
+              <div className="col" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
+                <button className="mut small" onClick={() => edit((c) => void c.exercises.splice(i, 1))}>Remove</button>
+                {i < r.exercises.length - 1 && (
+                  <button className={`small ${e.linkNext ? 'link' : 'mut'}`} onClick={() => edit((c) => void (c.exercises[i].linkNext = !e.linkNext))}>
+                    {e.linkNext ? 'Unlink' : 'Superset'}
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>

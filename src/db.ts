@@ -1,8 +1,8 @@
 import Dexie, { type Table, type Transaction } from 'dexie'
 import { CATALOG, CATALOG_VERSION } from './catalog'
-import type { Exercise, Routine, Workout } from './types'
+import type { Exercise, Goal, Routine, Workout } from './types'
 
-export type Kind = 'workout' | 'exercise' | 'routine'
+export type Kind = 'workout' | 'exercise' | 'routine' | 'goal'
 export interface OutboxEntry {
   key: string // `${kind}:${id}`
   kind: Kind
@@ -16,6 +16,7 @@ class UserDB extends Dexie {
   workouts!: Table<Workout, string>
   exercises!: Table<Exercise, string>
   routines!: Table<Routine, string>
+  goals!: Table<Goal, string>
   kv!: Table<{ key: string; value: unknown }, string>
   outbox!: Table<OutboxEntry, string>
 
@@ -28,6 +29,7 @@ class UserDB extends Dexie {
       kv: 'key',
       outbox: 'key',
     })
+    this.version(2).stores({ goals: 'id' })
     this.trackChanges()
   }
 
@@ -51,6 +53,7 @@ class UserDB extends Dexie {
       [this.workouts, 'workout'],
       [this.exercises, 'exercise'],
       [this.routines, 'routine'],
+      [this.goals, 'goal'],
     ]
     for (const [table, kind] of tables) {
       table.hook('creating', (pk, obj, tx) => note(kind, (pk as string) ?? obj.id, tx))

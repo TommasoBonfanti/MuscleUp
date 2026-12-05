@@ -1,7 +1,7 @@
 import Dexie from 'dexie'
 import { db, getOrCreateExercise } from './db'
 import { parseStrongCsv } from './strongImport'
-import type { Exercise, Routine, Workout } from './types'
+import type { Exercise, Routine, Workout, Goal } from './types'
 
 export async function importStrong(text: string) {
   const { workouts, skipped } = parseStrongCsv(text)
@@ -33,6 +33,7 @@ interface Backup {
   workouts: Workout[]
   exercises: Exercise[]
   routines: Routine[]
+  goals?: Goal[]
 }
 
 export async function exportBackup(): Promise<string> {
@@ -43,6 +44,7 @@ export async function exportBackup(): Promise<string> {
     workouts: await db.workouts.toArray(),
     exercises: await db.exercises.toArray(),
     routines: await db.routines.toArray(),
+    goals: await db.goals.toArray(),
   }
   return JSON.stringify(backup)
 }
@@ -63,6 +65,13 @@ export async function restoreBackup(text: string) {
   const b = JSON.parse(text) as Backup
   if (!['lift', 'muscleup'].includes(b?.app) || !Array.isArray(b.workouts)) throw new Error('Not a MuscleUp backup file.')
   await mergeData(b.exercises ?? [], b.workouts, b.routines ?? [])
+  if (Array.isArray(b.goals)) {
+    const names = new Map((b.exercises ?? []).map((e) => [e.id, e.name]))
+    for (const g of b.goals) {
+      const name = g.exerciseId && names.get(g.exerciseId)
+      await db.goals.put(name ? { ...g, exerciseId: (await getOrCreateExercise(name)).id } : g)
+    }
+  }
   return { workouts: b.workouts.length }
 }
 

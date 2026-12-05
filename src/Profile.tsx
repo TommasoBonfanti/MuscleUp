@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { Bars, MuscleBars, Sparkline } from './charts'
 import { ExerciseDetail } from './Exercises'
 import { ExercisePicker } from './ExercisePicker'
+import { GoalsPanel } from './Goals'
+import { YearReview } from './YearReview'
 import { defaultKeyLifts, perWeek, recentRecords, weekStreak, weeklyMuscleSets, workoutsPerMonth } from './insights'
 import { bestOf, fmtNum, liftSessions, withRecords } from './stats'
 import type { Exercise, Workout } from './types'
@@ -177,6 +179,7 @@ export function ProfileTab(props: ProfileProps) {
   const saved = useLive(() => kvGet<string[]>('keyLifts'))
   const sync = useSyncStatus()
   const [settings, setSettings] = useState(false)
+  const [review, setReview] = useState(false)
   const [editing, setEditing] = useState(false)
   const [picking, setPicking] = useState(false)
   const [open, setOpen] = useState<Exercise>()
@@ -217,6 +220,8 @@ export function ProfileTab(props: ProfileProps) {
             <div><div className="v">{weekStreak(workouts)}</div><div className="k">Week streak</div></div>
           </div>
 
+          <GoalsPanel workouts={workouts} exMap={exMap} />
+
           <div className="row between" style={{ marginTop: 30, marginBottom: 10 }}>
             <div className="h2" style={{ margin: 0 }}>Key lifts</div>
             <button className="link small" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>
@@ -248,13 +253,18 @@ export function ProfileTab(props: ProfileProps) {
             sets per muscle per week, spread over about 2 days.
           </div>
 
+          <button className="list-item row between" style={{ marginTop: 22, borderTop: '1px solid var(--line)' }} onClick={() => setReview(true)}>
+            <span style={{ fontWeight: 500 }}>Year in review</span>
+            <span className="mut">{Icon.right}</span>
+          </button>
+
           {records.length > 0 && (
             <>
               <div className="h2">Recent records</div>
               {records.map((r) => (
                 <button key={r.date + r.exerciseId} className="list-item" onClick={() => setOpen(exMap.get(r.exerciseId))}>
                   <div className="row between">
-                    <span className="strong" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nameOf(r.exerciseId)}</span>
+                    <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nameOf(r.exerciseId)}</span>
                     <span className="strong" style={{ flex: 'none' }}>{fmtNum(r.weight)} kg × {r.reps}</span>
                   </div>
                   <div className="row between mut small" style={{ marginTop: 2 }}>
@@ -268,6 +278,7 @@ export function ProfileTab(props: ProfileProps) {
         </>
       )}
 
+      {review && <YearReview workouts={workouts} exMap={exMap} onClose={() => setReview(false)} />}
       {settings && <Settings {...props} onClose={() => setSettings(false)} />}
       {open && <ExerciseDetail ex={open} onClose={() => setOpen(undefined)} />}
       {picking && (

@@ -57,7 +57,7 @@ export function ExercisesTab() {
       <div>
         {shown.map((e) => (
           <button key={e.id} className="list-item" onClick={() => setOpen(e)}>
-            <div style={{ fontWeight: 600 }}>{e.name}</div>
+            <div style={{ fontWeight: 500 }}>{e.name}</div>
             <div className="mut small">{muscleLine(e.name)}</div>
           </button>
         ))}
@@ -160,7 +160,7 @@ export function ExerciseDetail(props: { ex: Exercise; onClose: () => void }) {
           ) : null}
 
           {metrics.length > 1 && (
-            <div className="seg" style={{ marginBottom: 14 }}>
+            <div className="tabs">
               {metrics.map(([k, label]) => (
                 <button key={k} className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{label}</button>
               ))}

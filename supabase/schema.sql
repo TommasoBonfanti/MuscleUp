@@ -7,7 +7,7 @@
 
 create table if not exists public.items (
   user_id    uuid        not null default auth.uid() references auth.users (id) on delete cascade,
-  kind       text        not null check (kind in ('workout', 'exercise', 'routine')),
+  kind       text        not null check (kind in ('workout', 'exercise', 'routine', 'goal')),
   id         text        not null check (char_length(id) between 1 and 200),
   ciphertext text        not null check (char_length(ciphertext) <= 500000),
   deleted    boolean     not null default false,
@@ -45,3 +45,7 @@ create policy "own rows: delete" on public.items for delete to authenticated usi
 -- Not logged in = no access at all.
 revoke all on public.items from anon;
 grant select, insert, update, delete on public.items to authenticated;
+
+-- Upgrade for databases created before goals existed (run once in the SQL editor):
+--   alter table items drop constraint items_kind_check;
+--   alter table items add constraint items_kind_check check (kind in ('workout', 'exercise', 'routine', 'goal'));

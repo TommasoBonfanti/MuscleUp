@@ -18,7 +18,7 @@ export function ExercisePicker(props: { onPick: (ex: Exercise) => void; onClose:
         )}
         {shown.map((e) => (
           <button key={e.id} className="list-item" onClick={() => props.onPick(e)}>
-            <div style={{ fontWeight: 600 }}>{e.name}</div>
+            <div style={{ fontWeight: 500 }}>{e.name}</div>
             <div className="mut small">{muscleLine(e.name)}</div>
           </button>
         ))}

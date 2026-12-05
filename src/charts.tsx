@@ -1,4 +1,4 @@
-import { fmtNum } from './stats'
+import { LOCALE, fmtNum } from './stats'
 
 // Small hand-made SVG charts. Colours come from CSS variables, so they follow light/dark mode.
 
@@ -44,7 +44,7 @@ export function RecordChart({ pts, unit }: { pts: RecordPoint[]; unit: string })
   for (let yr = new Date(t0).getFullYear() + 1; yr <= new Date(t1).getFullYear(); yr++) {
     years.push({ x: x(new Date(yr, 0, 1).toISOString()), label: String(yr) })
   }
-  if (!years.length) years.push({ x: L, label: new Date(t0).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) })
+  if (!years.length) years.push({ x: L, label: new Date(t0).toLocaleDateString(LOCALE, { month: 'short', year: 'numeric' }) })
   else if (years[0].x - L > 34) years.unshift({ x: L, label: String(new Date(t0).getFullYear()) })
 
   return (

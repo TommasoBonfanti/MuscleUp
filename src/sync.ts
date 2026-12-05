@@ -33,7 +33,9 @@ let again = false
 let timer: number | undefined
 let interval: number | undefined
 
-const tableOf = (k: Kind) => (k === 'workout' ? db.workouts : k === 'exercise' ? db.exercises : db.routines)
+const tableOf = (k: Kind) =>
+  k === 'workout' ? db.workouts : k === 'exercise' ? db.exercises : k === 'routine' ? db.routines : db.goals
+const KINDS: Kind[] = ['exercise', 'routine', 'workout', 'goal']
 const PUSH_BATCH = 200
 const PULL_PAGE = 500
 
@@ -42,8 +44,11 @@ async function refreshPending() {
 }
 
 async function push(uid: string) {
+  // Goals are newer than the cloud table: until its "kind" check allows 'goal' (see
+  // supabase/schema.sql), they wait in the outbox instead of blocking everything else.
+  let skipGoals = false
   for (let round = 0; round < 1000; round++) {
-    const entries = await db.outbox.limit(PUSH_BATCH).toArray()
+    const entries = await db.outbox.filter((e) => !(skipGoals && e.kind === 'goal')).limit(PUSH_BATCH).toArray()
     if (!entries.length) return
     const rows = await Promise.all(
       entries.map(async (e) => {
@@ -58,6 +63,10 @@ async function push(uid: string) {
       })
     )
     const { error } = await supabase!.from('items').upsert(rows, { onConflict: 'user_id,kind,id' })
+    if (error?.code === '23514' && rows.some((r) => r.kind === 'goal') && !skipGoals) {
+      skipGoals = true
+      continue
+    }
     if (error) throw error
     // Remove only entries that didn't change again while we were uploading.
     await db.transaction('rw', db.outbox, async () => {
@@ -91,8 +100,8 @@ async function pull(uid: string) {
     if (!rows.length) break
 
     const pendingKeys = new Set(await db.outbox.toCollection().primaryKeys())
-    const puts: Record<Kind, unknown[]> = { workout: [], exercise: [], routine: [] }
-    const dels: Record<Kind, string[]> = { workout: [], exercise: [], routine: [] }
+    const puts: Record<Kind, unknown[]> = { workout: [], exercise: [], routine: [], goal: [] }
+    const dels: Record<Kind, string[]> = { workout: [], exercise: [], routine: [], goal: [] }
     for (const r of rows) {
       if (pendingKeys.has(`${r.kind}:${r.id}`)) continue // our newer local change wins; it gets pushed
       if (r.deleted) dels[r.kind].push(r.id)
@@ -104,9 +113,9 @@ async function pull(uid: string) {
         }
       }
     }
-    await db.transaction('rw', db.workouts, db.exercises, db.routines, async (tx) => {
+    await db.transaction('rw', [db.workouts, db.exercises, db.routines, db.goals], async (tx) => {
       ;(tx as Transaction & { fromCloud?: boolean }).fromCloud = true // don't echo back to the outbox
-      for (const k of ['exercise', 'routine', 'workout'] as Kind[]) {
+      for (const k of KINDS) {
         const t = tableOf(k) as unknown as { bulkPut(x: unknown[]): Promise<unknown>; bulkDelete(x: string[]): Promise<void> }
         if (puts[k].length) await t.bulkPut(puts[k])
         if (dels[k].length) await t.bulkDelete(dels[k])

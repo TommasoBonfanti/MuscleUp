@@ -80,6 +80,7 @@ a { color: inherit; }
 .tabbar svg { width: 22px; height: 22px; }
 .icon-btn { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--fg); }
 .icon-btn svg { width: 22px; height: 22px; }
+.list-item > .mut svg { width: 18px; height: 18px; display: block; }
 .icon-btn:active { background: var(--input); }
 
 /* Grouped block: a hairline frame, no fill. */
@@ -90,6 +91,7 @@ a { color: inherit; }
   border-bottom: 1px solid var(--line);
 }
 .list-item:active { opacity: 0.6; }
+.list-item.row { display: flex; }
 .kv { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .kv:last-child { border-bottom: 0; }
 
@@ -107,13 +109,18 @@ a { color: inherit; }
 .seg button { flex: 1; padding: 6px 0; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--mut); }
 .seg button.on { background: var(--bg); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
 
+/* Text tabs: lighter than a segmented control, for a second level of choice. */
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin-bottom: 14px; overflow-x: auto; scrollbar-width: none; }
+.tabs button { flex: none; padding: 8px 0; font-size: 14px; color: var(--mut); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button.on { color: var(--fg); border-color: var(--fg); font-weight: 500; }
+
 .field {
   width: 100%; background: var(--input); border: 0; border-radius: 12px;
   padding: 11px 13px; font-size: 16px; outline: none;
 }
 
 /* Active workout set table */
-.ex-name { color: var(--acc); font-weight: 600; font-size: 17px; }
+.ex-name { font-weight: 600; font-size: 17px; }
 .sets-head, .set-row {
   display: grid; grid-template-columns: 34px 1fr 64px 54px 36px; gap: 6px; align-items: center;
 }
@@ -139,7 +146,13 @@ a { color: inherit; }
 .check.on { background: var(--green); color: #fff; }
 .check svg { width: 18px; height: 18px; }
 .add-set { display: block; width: 100%; margin-top: 6px; padding: 8px; border-radius: 8px; background: var(--input); font-size: 14px; font-weight: 500; }
-.block { padding: 6px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.block, .ex { padding: 6px 0 18px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.superset { border-left: 2px solid var(--acc); padding-left: 12px; margin-bottom: 14px; }
+.ss-row { border-left: 2px solid var(--acc); padding-left: 12px; }
+.superset .ex { border-bottom: 0; margin-bottom: 0; padding-bottom: 12px; }
+.ss-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--acc); padding-top: 4px; }
+.target { display: block; text-align: left; font-size: 13px; margin-top: 3px; }
+.target b { font-weight: 600; color: var(--acc); }
 
 /* Sheets (full-screen pages that slide up) */
 .sheet-bg { position: fixed; inset: 0; background: var(--overlay); z-index: 10; }
@@ -203,6 +216,9 @@ a { color: inherit; }
 .tile .n { font-size: 13px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile .v { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
 .tile .v small { font-size: 13px; font-weight: 500; color: var(--mut); margin-left: 3px; }
+
+.bar { height: 6px; border-radius: 3px; background: var(--input); overflow: hidden; }
+.bar > div { height: 100%; border-radius: 3px; background: var(--acc); }
 
 /* Calendar */
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; text-align: center; }

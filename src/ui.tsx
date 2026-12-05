@@ -1,4 +1,5 @@
 import { liveQuery } from 'dexie'
+import { LOCALE } from './stats'
 import { useEffect, useState, type ReactNode } from 'react'
 
 /** Re-runs a Dexie query whenever the data it reads changes. */
@@ -58,4 +59,4 @@ export const Icon = {
 }
 
 export const fmtDate = (iso: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) =>
-  new Date(iso).toLocaleDateString(undefined, opts)
+  new Date(iso).toLocaleDateString(LOCALE, opts)

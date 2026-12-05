@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { db, uid } from './db'
-import { fmtDuration, fmtNum, fmtSet, workoutVolume } from './stats'
+import { LOCALE, fmtLength, fmtNum, fmtSet, workoutVolume } from './stats'
 import type { Exercise, Workout } from './types'
 import { Icon, Sheet, fmtDate, toast, useLive } from './ui'
+import { EditWorkout } from './Workout'
 
 const PAGE = 40
 
@@ -42,15 +43,27 @@ export function HistoryTab() {
   )
 }
 
+// Names that say nothing about the workout ("Evening workout", Strong's "Allenamento serale", ...).
+const GENERIC = /^((morning|afternoon|evening|night|lunch)? ?workout|allenamento( (del |di )?(mattino|mattina|pomeridiano|serale|notturno|pranzo))?)$/i
+const shortName = (name: string) => name.replace(/\s*\(.*\)\s*$/, '')
+
+/** The workout's own name, or its main exercises when the name is a generic one. */
+export function workoutTitle(w: Workout, exMap: Map<string, Exercise>) {
+  if (!GENERIC.test(w.name.trim())) return w.name
+  const names = [...new Set(w.exercises.map((e) => shortName(exMap.get(e.exerciseId)?.name ?? '')))].filter(Boolean)
+  return names.length ? names.slice(0, 3).join(' · ') + (names.length > 3 ? ` +${names.length - 3}` : '') : w.name
+}
+
 function WorkoutRow({ w, exMap, onOpen }: { w: Workout; exMap: Map<string, Exercise>; onOpen: () => void }) {
+  const sets = w.exercises.reduce((n, e) => n + e.sets.filter((s) => s.type !== 'warmup').length, 0)
   return (
     <button className="list-item" onClick={onOpen}>
-      <div className="row between">
-        <span className="strong">{w.name}</span>
-        <span className="mut small">{fmtDate(w.start, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+      <div className="row between" style={{ alignItems: 'baseline' }}>
+        <span style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{workoutTitle(w, exMap)}</span>
+        <span className="mut small" style={{ flex: 'none' }}>{fmtDate(w.start, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
       </div>
       <div className="mut small" style={{ marginTop: 3 }}>
-        {fmtDuration(w.durationSec)} · {fmtNum(workoutVolume(w), 0)} kg · {w.exercises.map((e) => exMap.get(e.exerciseId)?.name ?? '?').join(', ')}
+        {fmtLength(w.durationSec)} · {sets} sets · {fmtNum(workoutVolume(w), 0)} kg
       </div>
     </button>
   )
@@ -60,7 +73,7 @@ function WorkoutRow({ w, exMap, onOpen }: { w: Workout; exMap: Map<string, Exerc
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 // Monday first; 1 Jan 2024 was a Monday. Letters follow the phone's language.
-const WEEKDAYS = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'narrow' }))
+const WEEKDAYS = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(LOCALE, { weekday: 'narrow' }))
 
 function Calendar(props: { exMap: Map<string, Exercise>; onClose: () => void }) {
   const all = useLive(() => db.workouts.orderBy('start').toArray()) ?? []
@@ -96,7 +109,7 @@ function Calendar(props: { exMap: Map<string, Exercise>; onClose: () => void }) 
       <div className="row between" style={{ marginBottom: 14 }}>
         <button className="icon-btn" aria-label="Previous month" disabled={!canBack} style={{ opacity: canBack ? 1 : 0.25 }} onClick={() => go(-1)}>{Icon.left}</button>
         <div style={{ textAlign: 'center' }}>
-          <div className="strong" style={{ fontSize: 18 }}>{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</div>
+          <div className="strong" style={{ fontSize: 18 }}>{month.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })}</div>
           <div className="mut small">{inMonth.length} workout{inMonth.length === 1 ? '' : 's'} · {inYear} in {month.getFullYear()}</div>
         </div>
         <button className="icon-btn" aria-label="Next month" disabled={!canForward} style={{ opacity: canForward ? 1 : 0.25 }} onClick={() => go(1)}>{Icon.right}</button>
@@ -127,14 +140,20 @@ function Calendar(props: { exMap: Map<string, Exercise>; onClose: () => void }) 
 /* ---------- One workout ---------- */
 
 function WorkoutDetail(props: { w: Workout; exMap: Map<string, Exercise>; onClose: () => void }) {
-  const { w, exMap } = props
+  const { exMap } = props
+  const w = useLive(() => db.workouts.get(props.w.id), [props.w.id]) ?? props.w // shows edits right away
+  const [editing, setEditing] = useState(false)
   async function saveRoutine() {
     const name = prompt('Routine name', w.name)
     if (!name) return
     await db.routines.add({
       id: uid(),
       name,
-      exercises: w.exercises.map((e) => ({ exerciseId: e.exerciseId, sets: e.sets.filter((s) => s.type !== 'warmup').length || 1 })),
+      exercises: w.exercises.map((e) => ({
+        exerciseId: e.exerciseId,
+        sets: e.sets.filter((s) => s.type !== 'warmup').length || 1,
+        linkNext: e.linkNext,
+      })),
     })
     toast('Routine saved')
   }
@@ -144,15 +163,21 @@ function WorkoutDetail(props: { w: Workout; exMap: Map<string, Exercise>; onClos
     props.onClose()
   }
   return (
-    <Sheet title={w.name} left={<button className="link" onClick={props.onClose}>Close</button>}>
+    <>
+    <Sheet
+      title={workoutTitle(w, exMap)}
+      left={<button className="link" onClick={props.onClose}>Close</button>}
+      right={<button className="link" onClick={() => setEditing(true)}>Edit</button>}
+    >
       <div className="stats" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 18 }}>
-        <div><div className="v" style={{ fontSize: 17 }}>{fmtDate(w.start, { day: 'numeric', month: 'short' })}</div><div className="k">{new Date(w.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div></div>
-        <div><div className="v" style={{ fontSize: 17 }}>{fmtDuration(w.durationSec)}</div><div className="k">Duration</div></div>
+        <div><div className="v" style={{ fontSize: 17 }}>{fmtDate(w.start, { day: 'numeric', month: 'short' })}</div><div className="k">{new Date(w.start).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}</div></div>
+        <div><div className="v" style={{ fontSize: 17 }}>{fmtLength(w.durationSec)}</div><div className="k">Duration</div></div>
         <div><div className="v" style={{ fontSize: 17 }}>{fmtNum(workoutVolume(w), 0)} kg</div><div className="k">Volume</div></div>
       </div>
       {w.notes && <div className="banner">{w.notes}</div>}
       {w.exercises.map((e, i) => (
-        <div key={i} className="block">
+        <div key={i} className={`block${e.linkNext || w.exercises[i - 1]?.linkNext ? ' ss-row' : ''}`}>
+          {e.linkNext && !w.exercises[i - 1]?.linkNext && <div className="ss-label" style={{ padding: '0 0 4px' }}>Superset</div>}
           <div className="strong" style={{ marginBottom: 6 }}>{exMap.get(e.exerciseId)?.name ?? '?'}</div>
           {e.notes && <div className="mut small" style={{ marginBottom: 6 }}>{e.notes}</div>}
           {e.sets.map((s, j) => (
@@ -168,5 +193,7 @@ function WorkoutDetail(props: { w: Workout; exMap: Map<string, Exercise>; onClos
       <button className="btn btn-soft" style={{ marginTop: 8 }} onClick={saveRoutine}>Save as routine</button>
       <button className="btn btn-danger" onClick={del}>Delete workout</button>
     </Sheet>
+    {editing && <EditWorkout workout={w} onClose={() => setEditing(false)} />}
+    </>
   )
 }

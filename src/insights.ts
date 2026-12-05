@@ -1,4 +1,5 @@
 import { GROUP_OF, exerciseInfo, type Group } from './exerciseInfo'
+import { LOCALE } from './stats'
 import type { Exercise, Workout } from './types'
 
 const WEEK = 7 * 864e5
@@ -48,7 +49,7 @@ export function workoutsPerMonth(workouts: Workout[], months: number, now = new 
     out.push({
       v,
       mark: m.getMonth() === 0 ? String(m.getFullYear()) : undefined,
-      title: `${m.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}: ${v}`,
+      title: `${m.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })}: ${v}`,
     })
   }
   return out
