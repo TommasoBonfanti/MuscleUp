@@ -18,7 +18,7 @@ export const MUSCLE_LABEL: Record<Muscle, string> = {
 export const GROUPS = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Core', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Full body', 'Cardio', 'Mobility', 'Other'] as const
 export type Group = (typeof GROUPS)[number]
 
-const GROUP_OF: Record<Muscle, Group> = {
+export const GROUP_OF: Record<Muscle, Group> = {
   chest: 'Chest', 'front-delts': 'Shoulders', 'side-delts': 'Shoulders', 'rear-delts': 'Shoulders', traps: 'Back', lats: 'Back',
   'upper-back': 'Back', 'lower-back': 'Back', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', abs: 'Core',
   obliques: 'Core', 'hip-flexors': 'Core', quads: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', adductors: 'Quads',

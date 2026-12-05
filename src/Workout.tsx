@@ -33,31 +33,31 @@ export function WorkoutTab(props: { active: boolean; onStart: (w: Workout) => vo
 
   return (
     <div className="screen">
-      <div className="title">Start workout</div>
+      <div className="title">Workout</div>
       {props.active ? (
         <button className="btn btn-primary" onClick={props.onResume}>Resume current workout</button>
       ) : (
         <button className="btn btn-primary" onClick={() => props.onStart(newWorkout(defaultName()))}>Start an empty workout</button>
       )}
 
-      <div className="row between">
-        <div className="h2">Routines</div>
-        <button className="link" style={{ marginTop: 14 }} onClick={() => setEditing('new')}>+ New routine</button>
+      <div className="row between" style={{ marginTop: 30, marginBottom: 4 }}>
+        <div className="h2" style={{ margin: 0 }}>Routines</div>
+        <button className="link small" onClick={() => setEditing('new')}>New</button>
       </div>
       {routines.length === 0 && (
-        <div className="mut small">No routines yet. Tap “New routine”, or save one from a past workout in History.</div>
+        <div className="mut small">No routines yet. Tap New, or save one from a past workout in History.</div>
       )}
       {routines.map((r) => (
-        <div key={r.id} className="card">
-          <div className="row between">
-            <div style={{ fontWeight: 600, fontSize: 17 }}>{r.name}</div>
-            <button className="link small" onClick={() => setEditing(r)}>Edit</button>
-          </div>
-          <div className="mut small" style={{ margin: '4px 0 10px' }}>
-            {r.exercises.map((e) => `${e.sets} × ${name(e.exerciseId)}`).join(', ')}
-          </div>
+        <div key={r.id} className="list-item row" style={{ gap: 12, alignItems: 'flex-start' }}>
+          <button className="grow" style={{ textAlign: 'left' }} onClick={() => setEditing(r)}>
+            <div className="strong">{r.name}</div>
+            <div className="mut small" style={{ marginTop: 3 }}>
+              {r.exercises.map((e) => `${e.sets} × ${name(e.exerciseId)}`).join(', ')}
+            </div>
+          </button>
           <button
-            className="btn btn-soft"
+            className="pill btn-soft"
+            style={{ flex: 'none', fontSize: 14 }}
             onClick={() => (props.active ? toast('Finish your current workout first') : props.onStart(newWorkout(r.name, r)))}
           >
             Start
@@ -160,7 +160,7 @@ export function ActiveWorkout(props: {
         {w.exercises.map((e, ei) => {
           const prev = previousSets(history, e.exerciseId, w.start)
           return (
-            <div key={ei} className="card" style={{ background: 'transparent', padding: '4px 0' }}>
+            <div key={ei} className="block">
               <div className="row between">
                 <div className="ex-name">{exName(e.exerciseId)}</div>
                 <button

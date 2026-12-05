@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { BodyMap } from './BodyMap'
 import { db, getOrCreateExercise } from './db'
 import { GROUPS, MUSCLE_LABEL, demoSearchUrl, exerciseInfo, type Group } from './exerciseInfo'
-import { e1rm, exerciseHistory, fmtNum, fmtSet, type ExercisePoint } from './stats'
+import { RecordChart } from './charts'
+import { bestOf, fmtNum, fmtSet, liftSessions, withRecords, type LiftMetric } from './stats'
 import type { Exercise } from './types'
 import { Sheet, fmtDate, useLive } from './ui'
 
@@ -40,7 +41,7 @@ export function ExercisesTab() {
 
   return (
     <div className="screen">
-      <div className="row between">
+      <div className="head">
         <div className="title">Exercises</div>
         <button
           className="link"
@@ -67,20 +68,24 @@ export function ExercisesTab() {
   )
 }
 
-type Metric = 'best1rm' | 'bestWeight' | 'volume'
-const METRICS: [Metric, string][] = [['best1rm', 'Est. 1RM'], ['bestWeight', 'Heaviest'], ['volume', 'Volume']]
+const METRICS: [LiftMetric, string, string][] = [
+  ['top', 'Max weight', 'kg'],
+  ['bestReps', 'Reps', 'reps'],
+  ['volume', 'Volume', 'kg'],
+  ['e1rm', 'Est. 1RM', 'kg'],
+]
 
 function About({ name }: { name: string }) {
   const info = exerciseInfo(name)
   return (
     <>
       {info.primary.length > 0 && (
-        <div className="card" style={{ paddingBottom: 6 }}>
+        <div style={{ marginBottom: 8 }}>
           <BodyMap primary={info.primary} secondary={info.secondary} />
-          <div className="row" style={{ gap: 14, justifyContent: 'center', margin: '6px 0 4px', flexWrap: 'wrap' }}>
-            <span className="small"><span className="swatch" style={{ background: 'var(--acc)' }} />{info.primary.map((m) => MUSCLE_LABEL[m]).join(', ')}</span>
+          <div className="legend" style={{ justifyContent: 'center' }}>
+            <span style={{ color: 'var(--fg)' }}><span className="swatch" style={{ background: 'var(--acc)' }} />{info.primary.map((m) => MUSCLE_LABEL[m]).join(', ')}</span>
             {info.secondary.length > 0 && (
-              <span className="small mut"><span className="swatch" style={{ background: 'var(--acc-soft)' }} />{info.secondary.map((m) => MUSCLE_LABEL[m]).join(', ')}</span>
+              <span><span className="swatch" style={{ background: 'var(--acc-soft)' }} />{info.secondary.map((m) => MUSCLE_LABEL[m]).join(', ')}</span>
             )}
           </div>
         </div>
@@ -95,31 +100,30 @@ function About({ name }: { name: string }) {
       ) : (
         <div className="mut small" style={{ margin: '8px 0' }}>No instructions for this exercise yet.</div>
       )}
-      <a className="btn btn-soft" style={{ marginTop: 14, textDecoration: 'none' }} href={demoSearchUrl(name)} target="_blank" rel="noopener noreferrer">
-        ▶ Watch a demo (YouTube)
+      <a className="btn btn-soft" style={{ marginTop: 20 }} href={demoSearchUrl(name)} target="_blank" rel="noopener noreferrer">
+        Watch a demo on YouTube
       </a>
     </>
   )
 }
 
-function ExerciseDetail(props: { ex: Exercise; onClose: () => void }) {
-  const [metric, setMetric] = useState<Metric>('best1rm')
+const day = (iso: string) => fmtDate(iso, { day: 'numeric', month: 'short', year: 'numeric' })
+
+export function ExerciseDetail(props: { ex: Exercise; onClose: () => void }) {
   const workouts = useLive(() => db.workouts.toArray()) ?? []
-  const pts = exerciseHistory(workouts, props.ex.id)
+  const sessions = liftSessions(workouts, props.ex.id)
+  const metrics = METRICS.filter(([k]) => sessions.some((s) => s[k] > 0))
+  const [chosen, setMetric] = useState<LiftMetric>()
+  const metric = chosen ?? metrics[0]?.[0] ?? 'top'
+  const unit = METRICS.find(([k]) => k === metric)![2]
   const [view, setView] = useState<'about' | 'progress'>()
+  const tab = view ?? (sessions.length ? 'progress' : 'about')
 
-  const sessions = workouts
-    .filter((w) => w.exercises.some((e) => e.exerciseId === props.ex.id))
-    .sort((a, b) => b.start.localeCompare(a.start))
-
-  const allSets = sessions.flatMap((w) => w.exercises.filter((e) => e.exerciseId === props.ex.id).flatMap((e) => e.sets)).filter((s) => s.type !== 'warmup')
-  const best1rm = Math.max(0, ...allSets.map((s) => e1rm(s.weight, s.reps)))
-  const heaviest = Math.max(0, ...allSets.map((s) => s.weight ?? 0))
-  const mostReps = Math.max(0, ...allSets.map((s) => s.reps ?? 0))
-  const bestVol = Math.max(0, ...pts.map((p) => p.volume))
-
-  // Open on Progress when there's history, otherwise on About.
-  const tab = view ?? (pts.length ? 'progress' : 'about')
+  const heaviest = bestOf(sessions, 'top')
+  const mostReps = bestOf(sessions, 'bestReps')
+  const bestVol = bestOf(sessions, 'volume')
+  const bestE1rm = bestOf(sessions, 'e1rm')
+  const byId = new Map(workouts.map((w) => [w.id, w]))
 
   async function del() {
     if (sessions.length) return alert(`Used in ${sessions.length} workout(s); it can't be deleted.`)
@@ -131,78 +135,79 @@ function ExerciseDetail(props: { ex: Exercise; onClose: () => void }) {
 
   return (
     <Sheet title={props.ex.name} left={<button className="link" onClick={props.onClose}>Close</button>}>
-      <div className="seg" style={{ marginBottom: 14 }}>
-        <button className={tab === 'about' ? 'on' : ''} onClick={() => setView('about')}>About</button>
+      <div className="seg" style={{ marginBottom: 18 }}>
         <button className={tab === 'progress' ? 'on' : ''} onClick={() => setView('progress')}>Progress</button>
+        <button className={tab === 'about' ? 'on' : ''} onClick={() => setView('about')}>About</button>
       </div>
       {tab === 'about' ? (
         <About name={props.ex.name} />
-      ) : pts.length === 0 ? (
+      ) : sessions.length === 0 ? (
         <div className="mut">No completed sets yet.</div>
       ) : (
         <>
-          <div className="seg" style={{ marginBottom: 10 }}>
-            {METRICS.map(([k, label]) => (
-              <button key={k} className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{label}</button>
-            ))}
-          </div>
-          <Chart pts={pts} metric={metric} />
-          <div className="h2">Personal records</div>
-          <div className="card">
-            {[
-              ['Estimated 1RM', `${fmtNum(best1rm)} kg`],
-              ['Heaviest weight', `${fmtNum(heaviest)} kg`],
-              ['Most reps', String(mostReps)],
-              ['Best session volume', `${fmtNum(bestVol, 0)} kg`],
-              ['Sessions', String(sessions.length)],
-            ].map(([k, v]) => (
-              <div key={k} className="row between" style={{ padding: '5px 0' }}>
+          {heaviest ? (
+            <div style={{ marginBottom: 18 }}>
+              <div className="mut small">Heaviest</div>
+              <div className="big">{fmtNum(heaviest.top)} kg <span className="mut" style={{ fontSize: 18, fontWeight: 500 }}>× {heaviest.topReps}</span></div>
+              <div className="mut small">{day(heaviest.date)}</div>
+            </div>
+          ) : mostReps ? (
+            <div style={{ marginBottom: 18 }}>
+              <div className="mut small">Most reps</div>
+              <div className="big">{mostReps.bestReps} reps</div>
+              <div className="mut small">{day(mostReps.date)}</div>
+            </div>
+          ) : null}
+
+          {metrics.length > 1 && (
+            <div className="seg" style={{ marginBottom: 14 }}>
+              {metrics.map(([k, label]) => (
+                <button key={k} className={metric === k ? 'on' : ''} onClick={() => setMetric(k)}>{label}</button>
+              ))}
+            </div>
+          )}
+          <RecordChart pts={withRecords(sessions, metric)} unit={unit} />
+
+          <div className="h2">Records</div>
+          {[
+            heaviest && ['Max weight', `${fmtNum(heaviest.top)} kg × ${heaviest.topReps}`, heaviest.date],
+            mostReps && ['Most reps', `${mostReps.bestReps}`, mostReps.date],
+            bestVol && ['Best session volume', `${fmtNum(bestVol.volume, 0)} kg`, bestVol.date],
+            ['Sessions', String(sessions.length), ''],
+            bestE1rm && ['Estimated 1RM', `${fmtNum(bestE1rm.e1rm)} kg`, bestE1rm.date],
+          ]
+            .filter((r): r is string[] => !!r)
+            .map(([k, v, d]) => (
+              <div key={k} className="kv">
                 <span className="mut">{k}</span>
-                <span style={{ fontWeight: 600 }}>{v}</span>
+                <span style={{ textAlign: 'right' }}>
+                  <span className="strong">{v}</span>
+                  {d && <span className="mut small" style={{ display: 'block' }}>{day(d)}</span>}
+                </span>
               </div>
             ))}
-          </div>
+
           <div className="h2">History</div>
-          {sessions.slice(0, 30).map((w) => (
-            <div key={w.id} className="card">
-              <div className="small" style={{ fontWeight: 600, marginBottom: 4 }}>{fmtDate(w.start)} · {w.name}</div>
-              {w.exercises
-                .filter((e) => e.exerciseId === props.ex.id)
-                .flatMap((e) => e.sets)
-                .map((s, i) => (
-                  <div key={i} className="small row between">
-                    <span>{fmtSet(s)}</span>
-                    {e1rm(s.weight, s.reps) > 0 && <span className="mut">{fmtNum(e1rm(s.weight, s.reps))}</span>}
-                  </div>
-                ))}
-            </div>
-          ))}
+          {[...sessions].reverse().slice(0, 30).map((s) => {
+            const w = byId.get(s.workoutId)!
+            return (
+              <div key={s.workoutId} className="list-item">
+                <div className="row between small" style={{ marginBottom: 4 }}>
+                  <span className="strong">{day(w.start)}</span>
+                  <span className="mut">{w.name}</span>
+                </div>
+                {w.exercises
+                  .filter((e) => e.exerciseId === props.ex.id)
+                  .flatMap((e) => e.sets)
+                  .map((set, i) => (
+                    <div key={i} className={`small${set.type === 'warmup' ? ' mut' : ''}`}>{fmtSet(set)}</div>
+                  ))}
+              </div>
+            )
+          })}
         </>
       )}
-      <button className="btn btn-danger" style={{ marginTop: 12 }} onClick={del}>Delete exercise</button>
+      <button className="btn btn-danger" style={{ marginTop: 16 }} onClick={del}>Delete exercise</button>
     </Sheet>
-  )
-}
-
-function Chart({ pts: all, metric }: { pts: ExercisePoint[]; metric: Metric }) {
-  // Sessions without a value for this metric (e.g. only high-rep or bodyweight sets) are left out.
-  const pts = all.filter((p) => p[metric] > 0)
-  if (!pts.length) return <div className="mut small" style={{ padding: '30px 0', textAlign: 'center' }}>No data for this chart yet.</div>
-  const W = 340, H = 160, P = 28
-  const vals = pts.map((p) => p[metric])
-  const min = Math.min(...vals), max = Math.max(...vals)
-  const t0 = new Date(pts[0].date).getTime(), t1 = new Date(pts[pts.length - 1].date).getTime()
-  const x = (d: string) => (t1 === t0 ? W / 2 : P + ((new Date(d).getTime() - t0) / (t1 - t0)) * (W - P - 8))
-  const y = (v: number) => (max === min ? H / 2 : 10 + (1 - (v - min) / (max - min)) * (H - 30))
-  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p[metric]).toFixed(1)}`).join(' ')
-  return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`}>
-      <text x="0" y="14" fontSize="10" fill="var(--mut)">{fmtNum(max, 0)}</text>
-      <text x="0" y={H - 20} fontSize="10" fill="var(--mut)">{fmtNum(min, 0)}</text>
-      <text x={P} y={H - 4} fontSize="10" fill="var(--mut)">{fmtDate(pts[0].date, { month: 'short', year: '2-digit' })}</text>
-      <text x={W - 8} y={H - 4} fontSize="10" fill="var(--mut)" textAnchor="end">{fmtDate(pts[pts.length - 1].date, { month: 'short', year: '2-digit' })}</text>
-      <path d={line} fill="none" stroke="var(--acc)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-      {pts.length < 60 && pts.map((p, i) => <circle key={i} cx={x(p.date)} cy={y(p[metric])} r="2.5" fill="var(--acc)" />)}
-    </svg>
   )
 }

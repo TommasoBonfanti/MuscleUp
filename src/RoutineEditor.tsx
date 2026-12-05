@@ -50,7 +50,7 @@ export function RoutineEditor(props: { routine?: Routine; onClose: () => void })
 
         <div style={{ marginTop: 14 }}>
           {r.exercises.map((e, i) => (
-            <div key={`${e.exerciseId}-${i}`} className="card row" style={{ gap: 10 }}>
+            <div key={`${e.exerciseId}-${i}`} className="block row" style={{ gap: 10, paddingBottom: 14, marginBottom: 0 }}>
               <div className="col-arrows">
                 <button aria-label="Move up" disabled={i === 0} onClick={() => edit((c) => c.exercises.splice(i - 1, 0, ...c.exercises.splice(i, 1)))}>▲</button>
                 <button
@@ -62,7 +62,7 @@ export function RoutineEditor(props: { routine?: Routine; onClose: () => void })
                 </button>
               </div>
               <div className="grow">
-                <div className="ex-name" style={{ fontSize: 16 }}>{name(e.exerciseId)}</div>
+                <div className="strong">{name(e.exerciseId)}</div>
                 <div className="row" style={{ marginTop: 6, gap: 10 }}>
                   <button className="stepper" aria-label="Fewer sets" onClick={() => edit((c) => void (c.exercises[i].sets = Math.max(1, e.sets - 1)))}>−</button>
                   <span style={{ minWidth: 52, textAlign: 'center', fontWeight: 600 }}>{e.sets} {e.sets === 1 ? 'set' : 'sets'}</span>
@@ -74,7 +74,7 @@ export function RoutineEditor(props: { routine?: Routine; onClose: () => void })
           ))}
         </div>
 
-        <button className="btn btn-soft" style={{ marginTop: 8 }} onClick={() => setPicking(true)}>Add exercise</button>
+        <button className="btn btn-soft" style={{ marginTop: 16 }} onClick={() => setPicking(true)}>Add exercise</button>
         {props.routine && (
           <button className="btn btn-danger" style={{ marginTop: 8 }} onClick={del}>Delete routine</button>
         )}

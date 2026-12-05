@@ -38,27 +38,54 @@ export function previousSets(workouts: Workout[], exerciseId: string, beforeIso?
   return []
 }
 
-export interface ExercisePoint {
+/** One session of one exercise (warm-ups left out). */
+export interface LiftSession {
   date: string
-  best1rm: number
-  bestWeight: number
+  workoutId: string
+  top: number // heaviest weight lifted
+  topReps: number // reps done at that weight
+  bestReps: number // most reps in one set
   volume: number
+  e1rm: number
 }
 
-export function exerciseHistory(workouts: Workout[], exerciseId: string): ExercisePoint[] {
-  const pts: ExercisePoint[] = []
+export function liftSessions(workouts: Workout[], exerciseId: string): LiftSession[] {
+  const out: LiftSession[] = []
   for (const w of workouts) {
-    for (const e of w.exercises) {
-      if (e.exerciseId !== exerciseId) continue
-      const sets = e.sets.filter((s) => s.done && s.type !== 'warmup')
-      if (!sets.length) continue
-      pts.push({
-        date: w.start,
-        best1rm: Math.max(...sets.map((s) => e1rm(s.weight, s.reps))),
-        bestWeight: Math.max(...sets.map((s) => s.weight ?? 0)),
-        volume: sets.reduce((a, s) => a + setVolume(s), 0),
-      })
-    }
+    const sets = w.exercises
+      .filter((e) => e.exerciseId === exerciseId)
+      .flatMap((e) => e.sets)
+      .filter((s) => s.done && s.type !== 'warmup')
+    if (!sets.length) continue
+    const top = Math.max(0, ...sets.map((s) => s.weight ?? 0))
+    out.push({
+      date: w.start,
+      workoutId: w.id,
+      top,
+      topReps: Math.max(0, ...sets.filter((s) => (s.weight ?? 0) === top).map((s) => s.reps ?? 0)),
+      bestReps: Math.max(0, ...sets.map((s) => s.reps ?? 0)),
+      volume: sets.reduce((a, s) => a + setVolume(s), 0),
+      e1rm: Math.max(0, ...sets.map((s) => e1rm(s.weight, s.reps))),
+    })
   }
-  return pts.sort((a, b) => a.date.localeCompare(b.date))
+  return out.sort((a, b) => a.date.localeCompare(b.date))
 }
+
+export type LiftMetric = 'top' | 'bestReps' | 'volume' | 'e1rm'
+
+/** The all-time best so far at each session, and whether that session set a new record. */
+export function withRecords(sessions: LiftSession[], metric: LiftMetric) {
+  let best = 0
+  return sessions
+    .filter((s) => s[metric] > 0)
+    .map((s) => {
+      const v = s[metric]
+      const pr = v > best
+      best = Math.max(best, v)
+      return { date: s.date, v, best, pr }
+    })
+}
+
+/** Best session for a metric (first time it was reached). */
+export const bestOf = (sessions: LiftSession[], metric: LiftMetric) =>
+  sessions.reduce<LiftSession | undefined>((b, s) => (s[metric] > (b?.[metric] ?? 0) ? s : b), undefined)
